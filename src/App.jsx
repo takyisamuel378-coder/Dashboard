@@ -1,19 +1,43 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { controls } from './controlData.js'
+import SettingsView from './SettingsView.jsx'
 
-const controls = [
-  { id: 'CTRL-1042', name: 'Privileged access review', area: 'Access control', framework: 'SOC 2', owner: 'Olivia Chen', initials: 'OC', date: 'Dec 18, 2026', status: 'Passed', color: 'violet' },
-  { id: 'CTRL-1038', name: 'Encryption at rest', area: 'Data protection', framework: 'ISO 27001', owner: 'Marcus Reid', initials: 'MR', date: 'Dec 16, 2026', status: 'Passed', color: 'blue' },
-  { id: 'CTRL-1031', name: 'Vendor security assessment', area: 'Third-party risk', framework: 'SOC 2', owner: 'Priya Shah', initials: 'PS', date: 'Dec 14, 2026', status: 'At risk', color: 'amber' },
-  { id: 'CTRL-1026', name: 'Incident response plan', area: 'Incident response', framework: 'ISO 27001', owner: 'Ethan Brooks', initials: 'EB', date: 'Dec 12, 2026', status: 'In progress', color: 'green' },
-  { id: 'CTRL-1019', name: 'Security awareness training', area: 'People & training', framework: 'SOC 2', owner: 'Nina Patel', initials: 'NP', date: 'Dec 10, 2026', status: 'Passed', color: 'pink' },
-  { id: 'CTRL-1012', name: 'Backup restoration testing', area: 'Business continuity', framework: 'ISO 27001', owner: 'Daniel Kim', initials: 'DK', date: 'Dec 08, 2026', status: 'At risk', color: 'orange' },
-  { id: 'CTRL-1008', name: 'Change management approval', area: 'Change management', framework: 'SOC 2', owner: 'Sofia Martinez', initials: 'SM', date: 'Dec 06, 2026', status: 'Passed', color: 'cyan' },
-  { id: 'CTRL-1001', name: 'Endpoint protection coverage', area: 'Infrastructure', framework: 'ISO 27001', owner: 'Liam Foster', initials: 'LF', date: 'Dec 04, 2026', status: 'In progress', color: 'indigo' },
-  { id: 'CTRL-0994', name: 'Data retention policy', area: 'Data protection', framework: 'SOC 2', owner: 'Ava Wilson', initials: 'AW', date: 'Dec 02, 2026', status: 'Passed', color: 'rose' },
-  { id: 'CTRL-0988', name: 'Multi-factor authentication', area: 'Access control', framework: 'ISO 27001', owner: 'Noah Turner', initials: 'NT', date: 'Nov 30, 2026', status: 'Passed', color: 'teal' },
-  { id: 'CTRL-0981', name: 'Disaster recovery tabletop', area: 'Business continuity', framework: 'SOC 2', owner: 'Mia Thompson', initials: 'MT', date: 'Nov 28, 2026', status: 'At risk', color: 'purple' },
-  { id: 'CTRL-0975', name: 'Log monitoring and alerting', area: 'Infrastructure', framework: 'ISO 27001', owner: 'Lucas Gray', initials: 'LG', date: 'Nov 26, 2026', status: 'Passed', color: 'lime' },
-]
+const preferenceKey = 'clearpath.dashboard.preferences'
+const defaultPreferences = {
+  appearance: 'light',
+  dateRange: '12 months',
+  pageSize: 8,
+  weeklySummary: true,
+  highRiskUpdates: true,
+  reviewReminders: false,
+}
+
+function readPreferences() {
+  let stored
+  try {
+    stored = window.localStorage.getItem(preferenceKey)
+  } catch {
+    return { ...defaultPreferences }
+  }
+  if (!stored) return { ...defaultPreferences }
+
+  let saved
+  try {
+    saved = JSON.parse(stored)
+  } catch {
+    return { ...defaultPreferences }
+  }
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return { ...defaultPreferences }
+
+  return {
+    appearance: ['light', 'dark', 'system'].includes(saved.appearance) ? saved.appearance : defaultPreferences.appearance,
+    dateRange: ['6 months', '12 months'].includes(saved.dateRange) ? saved.dateRange : defaultPreferences.dateRange,
+    pageSize: [8, 12, 20].includes(saved.pageSize) ? saved.pageSize : defaultPreferences.pageSize,
+    weeklySummary: typeof saved.weeklySummary === 'boolean' ? saved.weeklySummary : defaultPreferences.weeklySummary,
+    highRiskUpdates: typeof saved.highRiskUpdates === 'boolean' ? saved.highRiskUpdates : defaultPreferences.highRiskUpdates,
+    reviewReminders: typeof saved.reviewReminders === 'boolean' ? saved.reviewReminders : defaultPreferences.reviewReminders,
+  }
+}
 
 const navGroups = [
   {
@@ -77,7 +101,7 @@ function Icon({ name, size = 18, className = '' }) {
   )
 }
 
-function Sidebar({ mobileOpen, onClose }) {
+function Sidebar({ mobileOpen, onClose, activeView, onNavigate }) {
   return (
     <>
       {mobileOpen && <button className="fixed inset-0 z-30 bg-slate-950/40 md:hidden" onClick={onClose} aria-label="Close navigation" />}
@@ -107,10 +131,19 @@ function Sidebar({ mobileOpen, onClose }) {
                 {group.links.map((link) => (
                   <li key={link.text}>
                     <a
-                      href={link.text === 'Overview' ? '#overview' : '#controls'}
-                      onClick={onClose}
-                      aria-current={link.active ? 'page' : undefined}
-                      className={`nav-link ${link.active ? 'nav-link-active' : ''}`}
+                      href={link.text === 'Settings' ? '#settings' : link.text === 'Overview' ? '#overview' : '#controls'}
+                      onClick={(event) => {
+                        onClose()
+                        if (link.text === 'Overview' || link.text === 'Settings') {
+                          event.preventDefault()
+                          onNavigate(link.text === 'Settings' ? 'settings' : 'overview')
+                        } else if (activeView === 'settings') {
+                          event.preventDefault()
+                          onNavigate('overview')
+                        }
+                      }}
+                      aria-current={(link.text === 'Overview' && activeView === 'overview') || (link.text === 'Settings' && activeView === 'settings') ? 'page' : undefined}
+                      className={`nav-link ${(link.text === 'Overview' && activeView === 'overview') || (link.text === 'Settings' && activeView === 'settings') ? 'nav-link-active' : ''}`}
                     >
                       <Icon name={link.icon} size={17} />
                       <span className="flex-1">{link.text}</span>
@@ -248,11 +281,39 @@ function StatCard({ title, value, detail, icon, tone, trend }) {
   )
 }
 
+const dateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+
+function formatDate(date) {
+  return dateFormatter.format(new Date(`${date}T12:00:00`))
+}
+
+function SortableHeader({ label, column, sort, onSort }) {
+  const active = sort.key === column
+  const direction = active ? sort.direction : null
+  const nextDirection = direction === 'asc' ? 'descending' : 'ascending'
+
+  return (
+    <th scope="col" aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button
+        type="button"
+        className="sort-button"
+        onClick={() => onSort(column)}
+        aria-label={`${label}, ${active ? `currently ${direction === 'asc' ? 'ascending' : 'descending'}` : 'not sorted'}; activate to sort ${nextDirection}`}
+      >
+        <span>{label}</span>
+        <span aria-hidden="true" className={`sort-indicator ${active ? 'sort-indicator-active' : ''}`}>
+          {active ? (direction === 'asc' ? '↑' : '↓') : '↕'}
+        </span>
+      </button>
+    </th>
+  )
+}
+
 function exportCsv(rows) {
   const escapeCell = (value) => `"${String(value).replaceAll('"', '""')}"`
   const csv = [
-    ['Control ID', 'Control', 'Area', 'Framework', 'Owner', 'Review date', 'Status'],
-    ...rows.map(({ id, name, area, framework, owner, date, status }) => [id, name, area, framework, owner, date, status]),
+    ['Control ID', 'Control Name', 'Category', 'Owner', 'Status', 'Risk Level', 'Last Checked'],
+    ...rows.map(({ id, name, category, owner, status, risk, lastChecked }) => [id, name, category, owner, status, risk, lastChecked]),
   ].map((row) => row.map(escapeCell).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
@@ -265,33 +326,72 @@ function exportCsv(rows) {
 function App() {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All statuses')
-  const [frameworkFilter, setFrameworkFilter] = useState('All frameworks')
+  const [riskFilter, setRiskFilter] = useState('All risk levels')
   const [page, setPage] = useState(1)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [trendPeriod, setTrendPeriod] = useState('12 months')
+  const [currentView, setCurrentView] = useState('overview')
+  const [preferences, setPreferences] = useState(readPreferences)
+  const [storageAvailable, setStorageAvailable] = useState(true)
+  const [sort, setSort] = useState({ key: 'lastChecked', direction: 'desc' })
   const globalSearchRef = useRef(null)
-  const pageSize = 5
+  const tableSearchRef = useRef(null)
+  const pageSize = preferences.pageSize
 
   useEffect(() => {
     const handleShortcut = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        globalSearchRef.current?.focus()
+        const searchField = globalSearchRef.current?.offsetParent ? globalSearchRef.current : tableSearchRef.current
+        searchField?.focus()
       }
     }
     window.addEventListener('keydown', handleShortcut)
     return () => window.removeEventListener('keydown', handleShortcut)
   }, [])
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(preferenceKey, JSON.stringify(preferences))
+      setStorageAvailable(true)
+    } catch {
+      setStorageAvailable(false)
+    }
+  }, [preferences])
+
+  useEffect(() => {
+    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+    const applyTheme = () => {
+      const theme = preferences.appearance === 'system'
+        ? (systemTheme.matches ? 'dark' : 'light')
+        : preferences.appearance
+      document.documentElement.dataset.theme = theme
+    }
+    applyTheme()
+    systemTheme.addEventListener('change', applyTheme)
+    return () => systemTheme.removeEventListener('change', applyTheme)
+  }, [preferences.appearance])
+
   const filteredControls = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
-    return controls.filter((control) => {
-      const matchesQuery = !normalizedQuery || [control.id, control.name, control.area, control.framework, control.owner].some((value) => value.toLowerCase().includes(normalizedQuery))
+    const filtered = controls.filter((control) => {
+      const matchesQuery = !normalizedQuery || [
+        control.id,
+        control.name,
+        control.category,
+        control.owner,
+        control.status,
+        control.risk,
+        control.lastChecked,
+        formatDate(control.lastChecked),
+      ].some((value) => value.toLowerCase().includes(normalizedQuery))
       const matchesStatus = statusFilter === 'All statuses' || control.status === statusFilter
-      const matchesFramework = frameworkFilter === 'All frameworks' || control.framework === frameworkFilter
-      return matchesQuery && matchesStatus && matchesFramework
+      const matchesRisk = riskFilter === 'All risk levels' || control.risk === riskFilter
+      return matchesQuery && matchesStatus && matchesRisk
     })
-  }, [query, statusFilter, frameworkFilter])
+    const multiplier = sort.direction === 'asc' ? 1 : -1
+    filtered.sort((left, right) => left[sort.key].localeCompare(right[sort.key], undefined, { numeric: true, sensitivity: 'base' }) * multiplier)
+    return filtered
+  }, [query, statusFilter, riskFilter, sort])
   const pageCount = Math.max(1, Math.ceil(filteredControls.length / pageSize))
   const visibleControls = filteredControls.slice((page - 1) * pageSize, page * pageSize)
   const rangeStart = filteredControls.length ? (page - 1) * pageSize + 1 : 0
@@ -307,26 +407,49 @@ function App() {
     setPage(1)
   }
 
-  const updateFramework = (value) => {
-    setFrameworkFilter(value)
+  const updateRisk = (value) => {
+    setRiskFilter(value)
     setPage(1)
   }
 
+  const updateSort = (column) => {
+    setSort((current) => ({
+      key: column,
+      direction: current.key === column && current.direction === 'asc' ? 'desc' : 'asc',
+    }))
+    setPage(1)
+  }
+
+  const updatePreference = (key, value) => {
+    setPreferences((current) => ({ ...current, [key]: value }))
+    if (key === 'pageSize') setPage(1)
+  }
+
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-screen bg-canvas app-root">
       <a href="#main-content" className="skip-link">Skip to main content</a>
-      <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
+      <Sidebar
+        mobileOpen={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+        activeView={currentView}
+        onNavigate={(view) => {
+          setCurrentView(view)
+          window.scrollTo(0, 0)
+        }}
+      />
       <div className="dashboard-shell">
         <header className="topbar">
           <button className="mr-3 rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
             <Icon name="menu" />
           </button>
-          <div className="relative hidden w-full max-w-[340px] sm:block">
-            <label htmlFor="global-search" className="sr-only">Search controls</label>
-            <Icon name="search" size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input ref={globalSearchRef} id="global-search" value={query} onChange={(event) => updateQuery(event.target.value)} className="search-input" placeholder="Search anything..." />
-            <kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded border border-slate-200 px-1.5 py-0.5 text-[9px] font-medium text-slate-400" aria-hidden="true">Ctrl K</kbd>
-          </div>
+          {currentView === 'overview' && (
+            <div className="relative hidden w-full max-w-[340px] sm:block">
+              <label htmlFor="global-search" className="sr-only">Search controls</label>
+              <Icon name="search" size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input ref={globalSearchRef} id="global-search" value={query} onChange={(event) => updateQuery(event.target.value)} className="search-input" placeholder="Search anything..." />
+              <kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded border border-slate-200 px-1.5 py-0.5 text-[9px] font-medium text-slate-400" aria-hidden="true">Ctrl K</kbd>
+            </div>
+          )}
           <div className="ml-auto flex items-center gap-2 sm:gap-4">
             <div className="hidden items-center gap-1.5 rounded-full bg-[#f0f3f8] px-3 py-1.5 text-[10px] font-medium text-slate-500 lg:flex">
               <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
@@ -348,6 +471,9 @@ function App() {
           </div>
         </header>
 
+        {currentView === 'settings' ? (
+          <SettingsView preferences={preferences} onPreferenceChange={updatePreference} storageAvailable={storageAvailable} />
+        ) : (
         <main id="main-content" className="main-content">
           <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
@@ -375,16 +501,16 @@ function App() {
               <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="panel-title">Compliance trend</h2>
-                  <p className="panel-subtitle">Your score over the last 12 months</p>
+                  <p className="panel-subtitle">Your score over the last {preferences.dateRange.toLowerCase()}</p>
                 </div>
                 <label className="sr-only" htmlFor="trend-period">Trend period</label>
-                <select id="trend-period" className="select-small" value={trendPeriod} onChange={(event) => setTrendPeriod(event.target.value)}>
+                <select id="trend-period" className="select-small" value={preferences.dateRange} onChange={(event) => updatePreference('dateRange', event.target.value)}>
                   <option>12 months</option>
                   <option>6 months</option>
                 </select>
               </div>
               <div className="mt-4 overflow-hidden">
-                <TrendChart period={trendPeriod} />
+                <TrendChart period={preferences.dateRange} />
               </div>
             </article>
             <article className="panel">
@@ -408,11 +534,11 @@ function App() {
                 </div>
                 <p className="panel-subtitle mt-1">Monitor and manage your compliance controls.</p>
               </div>
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 <div className="relative min-w-0 sm:w-[190px]">
                   <label htmlFor="table-search" className="sr-only">Search controls table</label>
                   <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input id="table-search" value={query} onChange={(event) => updateQuery(event.target.value)} className="table-search" placeholder="Search controls..." />
+                  <input ref={tableSearchRef} id="table-search" value={query} onChange={(event) => updateQuery(event.target.value)} className="table-search" placeholder="Search controls..." />
                 </div>
                 <label htmlFor="status-filter" className="sr-only">Filter by status</label>
                 <select id="status-filter" className="select-filter" value={statusFilter} onChange={(event) => updateStatus(event.target.value)}>
@@ -420,55 +546,55 @@ function App() {
                   <option>Passed</option>
                   <option>At risk</option>
                   <option>In progress</option>
+                  <option>Failed</option>
+                  <option>Not started</option>
                 </select>
-                <label htmlFor="framework-filter" className="sr-only">Filter by framework</label>
-                <select id="framework-filter" className="select-filter" value={frameworkFilter} onChange={(event) => updateFramework(event.target.value)}>
-                  <option>All frameworks</option>
-                  <option>SOC 2</option>
-                  <option>ISO 27001</option>
+                <label htmlFor="risk-filter" className="sr-only">Filter by risk level</label>
+                <select id="risk-filter" className="select-filter" value={riskFilter} onChange={(event) => updateRisk(event.target.value)}>
+                  <option>All risk levels</option>
+                  <option>Critical</option>
+                  <option>High</option>
+                  <option>Medium</option>
+                  <option>Low</option>
                 </select>
               </div>
             </div>
-            <div className="scrollbar-hidden -mx-5 overflow-x-auto sm:mx-0">
+            <div className="table-scroll -mx-5 sm:mx-0" tabIndex={0} role="region" aria-label="Scrollable controls results">
               <table className="controls-table">
-                <caption className="sr-only">Compliance controls with owners, review dates, and current status</caption>
+                <caption className="sr-only">Compliance controls with category, owner, status, risk level, and last checked date. Use the sortable column buttons to change order.</caption>
                 <thead>
                   <tr>
-                    <th scope="col">CONTROL</th>
-                    <th scope="col">FRAMEWORK</th>
-                    <th scope="col">OWNER</th>
-                    <th scope="col">NEXT REVIEW</th>
-                    <th scope="col">STATUS</th>
-                    <th scope="col"><span className="sr-only">Actions</span></th>
+                    <SortableHeader label="Control ID" column="id" sort={sort} onSort={updateSort} />
+                    <SortableHeader label="Control Name" column="name" sort={sort} onSort={updateSort} />
+                    <SortableHeader label="Category" column="category" sort={sort} onSort={updateSort} />
+                    <SortableHeader label="Owner" column="owner" sort={sort} onSort={updateSort} />
+                    <SortableHeader label="Status" column="status" sort={sort} onSort={updateSort} />
+                    <SortableHeader label="Risk Level" column="risk" sort={sort} onSort={updateSort} />
+                    <SortableHeader label="Last Checked" column="lastChecked" sort={sort} onSort={updateSort} />
                   </tr>
                 </thead>
                 <tbody>
                   {visibleControls.map((control) => (
                     <tr key={control.id}>
                       <td>
-                        <div className="flex items-center gap-3">
-                          <span className={`control-icon control-${control.color}`}><Icon name="shield" size={15} /></span>
-                          <span>
-                            <span className="block text-[11px] font-medium text-slate-700">{control.name}</span>
-                            <span className="mt-0.5 block text-[9px] text-slate-400">{control.id} <span className="mx-1 text-slate-300">·</span> {control.area}</span>
-                          </span>
-                        </div>
+                        <code className="control-id">{control.id}</code>
                       </td>
-                      <td><span className="framework-tag">{control.framework}</span></td>
+                      <td><span className="control-name">{control.name}</span></td>
+                      <td><span className="category-label">{control.category}</span></td>
                       <td>
-                        <div className="flex items-center gap-2">
-                          <span className={`owner-avatar owner-${control.color}`}>{control.initials}</span>
-                          <span className="whitespace-nowrap text-[10px] text-slate-600">{control.owner}</span>
+                        <div className="owner-cell">
+                          <span className="owner-avatar owner-default">{control.initials}</span>
+                          <span className="owner-name">{control.owner}</span>
                         </div>
                       </td>
-                      <td><span className="whitespace-nowrap text-[10px] text-slate-500">{control.date}</span></td>
-                      <td><span className={`status-pill status-${control.status.toLowerCase().replace(' ', '-')}`}><span className="status-dot" />{control.status}</span></td>
-                      <td><button type="button" className="rounded-md p-1.5 text-[16px] leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={`More actions for ${control.name}`}>···</button></td>
+                      <td><span className={`status-pill status-${control.status.toLowerCase().replaceAll(' ', '-')}`}><span className="status-dot" />{control.status}</span></td>
+                      <td><span className={`risk-pill risk-${control.risk.toLowerCase()}`}>{control.risk}</span></td>
+                      <td><time className="last-checked" dateTime={control.lastChecked}>{formatDate(control.lastChecked)}</time></td>
                     </tr>
                   ))}
                   {visibleControls.length === 0 && (
                     <tr>
-                      <td colSpan="6" className="py-12 text-center text-[12px] text-slate-500">No controls match your search and filters.</td>
+                      <td colSpan="7" className="py-12 text-center text-[12px] text-slate-500">No controls match your search and filters.</td>
                     </tr>
                   )}
                 </tbody>
@@ -493,6 +619,7 @@ function App() {
           </section>
           <footer id="help" className="pb-5 text-center text-[9px] text-slate-400">© 2026 Clearpath · Compliance, made clear.</footer>
         </main>
+        )}
       </div>
     </div>
   )
